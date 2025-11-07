@@ -1,3 +1,4 @@
+
 // -------------------- IMPORTS --------------------
 const express = require('express');
 const bodyParser = require('body-parser');
@@ -254,6 +255,57 @@ app.get('/api/check-session', (req, res) => {
   if (!req.session.user) return res.status(401).json({ error: 'Non connecté' });
   res.json({ success: true, user: req.session.user });
 });
+// -------------------- Notes étudiant --------------------
+app.get('/notes', protect('etudiant'), (req, res) => {
+  res.sendFile(path.join(__dirname, 'views/notes-etudiant.html'));
+});
+app.get('/api/notes', protect('etudiant'), (req, res) => {
+  // Vérification de la session utilisateur
+  if (!req.session || !req.session.user) {
+    return res.status(401).json({ error: "Utilisateur non authentifié" });
+  }
+
+  const userId = req.session.user.id; // l'étudiant connecté
+  const etudiantNom = req.session.user.nom + " " + req.session.user.prenom;
+
+  // ✅ Requête : récupérer seulement les matières et notes de CET étudiant
+  const query = `
+    SELECT 
+      m.nom AS matiere,
+      n.note,
+      n.date_note
+    FROM matiere m
+    JOIN note n ON n.id_matiere = m.id
+    WHERE n.id_etudiant = ?
+    ORDER BY m.nom ASC
+  `;
+
+  db.query(query, [userId], (err, results) => {
+    if (err) {
+      console.error("❌ Erreur SQL:", err.message);
+      return res.status(500).json({ error: "Erreur interne du serveur" });
+    }
+
+    if (!results || results.length === 0) {
+      console.log(`ℹ️ Aucune note trouvée pour l'étudiant ID: ${userId}`);
+      return res.json({ matieres: [], moyenne_generale: 0, etudiant_nom: etudiantNom });
+    }
+
+    // ✅ Calcul moyenne
+    const notes = results.map(r => parseFloat(r.note)).filter(n => !isNaN(n));
+    const moyenne_generale = notes.length
+      ? parseFloat((notes.reduce((a, b) => a + b, 0) / notes.length).toFixed(2))
+      : 0;
+
+    console.log(`✅ ${results.length} notes récupérées pour ${etudiantNom} (ID ${userId})`);
+    res.json({
+      matieres: results,
+      moyenne_generale,
+      etudiant_nom: etudiantNom
+    });
+  });
+});
+
 
 // -------------------- DÉCONNEXION --------------------
 app.get('/logout', (req, res) => {

@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="fr" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bulletin de Notes - ISET Tozeur</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- jsPDF + html2canvas -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+
+  <!-- Styles personnalisés -->
+  <style>
+    body {
+      animation: fadeIn 1s ease-in-out;
+      background: linear-gradient(135deg, #e0f2fe, #f8fafc);
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(20px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    @media (prefers-color-scheme: dark) {
+      body {
+        background: linear-gradient(135deg, #1e293b, #0f172a);
+        color: #e2e8f0;
+      }
+      table, .bg-white {
+        background-color: #1e293b !important;
+      }
+      .text-gray-700, .text-gray-800 {
+        color: #e2e8f0 !important;
+      }
+      .border-gray-200 {
+        border-color: #334155 !important;
+      }
+    }
+  </style>
+</head>
+
+<body class="min-h-screen font-sans text-gray-800 dark:text-gray-100 transition-all duration-500">
+
+  <!-- HEADER -->
+  <header class="bg-white dark:bg-gray-800 shadow-md transition-all duration-500">
+    <div class="max-w-6xl mx-auto flex flex-col md:flex-row items-center justify-between px-6 py-4 space-y-4 md:space-y-0">
+
+      <!-- Logo + Retour -->
+      <div class="flex items-center space-x-4">
+        
+        <button onclick="window.location.href='/dashboard-etudiant'" 
+          class="flex items-center bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-200 px-4 py-2 rounded-lg transition-all">
+          ← <span class="ml-2 font-medium">Retour</span>
+        </button>
+      </div>
+
+      <!-- Titre -->
+      <h1 class="text-2xl md:text-3xl font-extrabold text-blue-800 dark:text-blue-400 text-center flex-1 animate-pulse">
+        Bulletin de Notes
+      </h1>
+
+      <!-- Bouton PDF -->
+      <button id="download-pdf" 
+        class="bg-blue-600 hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-600 px-4 py-2 rounded-lg text-white shadow-md transition-all transform hover:scale-105">
+        Télécharger PDF
+      </button>
+    </div>
+  </header>
+
+  <!-- CONTENU -->
+  <main id="bulletin" class="max-w-5xl mx-auto bg-white dark:bg-gray-800 shadow-xl rounded-2xl mt-10 p-8 border border-gray-100 dark:border-gray-700 transition-all duration-500">
+
+    <!-- Infos Étudiant -->
+    <div class="mb-8 text-center border-b pb-6 border-gray-200 dark:border-gray-600">
+      <h2 class="text-2xl font-bold text-gray-800 dark:text-gray-100" id="etudiant-nom">Étudiant(e)</h2>
+      <p class="text-gray-500 dark:text-gray-400 text-lg mt-1" id="classe">Classe : 1ère Année</p>
+    </div>
+
+    <!-- Tableau des notes -->
+    <div class="overflow-x-auto animate-[fadeIn_1.2s_ease-in-out]">
+      <table class="w-full border border-gray-200 dark:border-gray-600 rounded-lg text-left">
+        <thead class="bg-blue-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 uppercase text-sm">
+          <tr>
+            <th class="py-3 px-4 border">Matière</th>
+            <th class="py-3 px-4 border text-center">Note / 20</th>
+            <th class="py-3 px-4 border text-center">Date</th>
+          </tr>
+        </thead>
+        <tbody id="notes-body" class="divide-y divide-gray-200 dark:divide-gray-600">
+          <tr><td colspan="3" class="text-center py-5 text-gray-500 dark:text-gray-400">Chargement...</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Moyenne -->
+    <div class="mt-8 text-right text-lg bg-gray-50 dark:bg-gray-700 py-4 px-6 rounded-lg border border-gray-200 dark:border-gray-600 transition-all duration-500">
+      <strong class="text-gray-700 dark:text-gray-200">Moyenne Générale :</strong>
+      <span id="moyenne" class="font-semibold text-blue-700 dark:text-blue-400 ml-2">—</span>
+    </div>
+  </main>
+
+  <!-- FOOTER -->
+  <footer class="text-center text-gray-500 dark:text-gray-400 mt-10 text-sm py-6">
+    © ISET Tozeur — Tous droits réservés
+  </footer>
+
+  <!-- SCRIPT PRINCIPAL -->
+  <script>
+  document.addEventListener("DOMContentLoaded", () => {
+    const tableBody = document.getElementById("notes-body");
+    const moyenneEl = document.getElementById("moyenne");
+    const etudiantNom = document.getElementById("etudiant-nom");
+
+    fetch("/api/notes")
+      .then(res => res.json())
+      .then(data => {
+        console.log("📊 Données reçues :", data);
+
+        if (!data.matieres || data.matieres.length === 0) {
+          tableBody.innerHTML = `
+            <tr>
+              <td colspan="3" class="text-center text-gray-500 py-4">
+                Aucune note trouvée.
+              </td>
+            </tr>`;
+          moyenneEl.textContent = "—";
+          return;
+        }
+
+        // Remplir le tableau avec animation
+        tableBody.innerHTML = "";
+        data.matieres.forEach((item, index) => {
+          const delay = index * 100; // effet cascade
+          const row = document.createElement("tr");
+          row.className = "hover:bg-blue-50 dark:hover:bg-gray-700 transition transform hover:scale-[1.01] opacity-0";
+          row.style.animation = `fadeIn 0.5s ease-in-out ${delay}ms forwards`;
+          row.innerHTML = `
+            <td class="py-3 px-4 border font-medium">${item.matiere}</td>
+            <td class="py-3 px-4 border text-center">${item.note !== null ? item.note : "-"}</td>
+            <td class="py-3 px-4 border text-center">${item.date_note ? new Date(item.date_note).toLocaleDateString() : "-"}</td>
+          `;
+          tableBody.appendChild(row);
+        });
+
+        moyenneEl.textContent = data.moyenne_generale ?? "—";
+        if (data.etudiant_nom) etudiantNom.textContent = "Étudiant(e) : " + data.etudiant_nom;
+      })
+      .catch(err => {
+        console.error("❌ Erreur :", err);
+        tableBody.innerHTML = `
+          <tr>
+            <td colspan="3" class="text-center text-red-600 py-4">
+              Erreur de chargement des notes.
+            </td>
+          </tr>`;
+      });
+
+    // Téléchargement PDF
+    document.getElementById("download-pdf").addEventListener("click", async () => {
+      const { jsPDF } = window.jspdf;
+      const element = document.getElementById("bulletin");
+      const canvas = await html2canvas(element);
+      const imgData = canvas.toDataURL("image/png");
+
+      const pdf = new jsPDF("p", "mm", "a4");
+      const pdfWidth = pdf.internal.pageSize.getWidth();
+      const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
+
+      pdf.addImage(imgData, "PNG", 0, 0, pdfWidth, pdfHeight);
+      pdf.save("bulletin-notes.pdf");
+    });
+  });
+  </script>
+</body>
+</html>
